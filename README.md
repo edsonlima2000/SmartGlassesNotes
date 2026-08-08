@@ -1,5 +1,24 @@
 # SmartGlassesNotes
 
+![SmartGlassesNotes social preview](artwork/social-preview.jpg)
+
+Local-first, hands-free voice notes for smart glasses on Android. The app was developed and physically validated with Ray-Ban Meta glasses: it captures their Bluetooth microphone audio, detects wake and stop phrases, and transcribes each note entirely on the phone with Vosk and Whisper.cpp.
+
+Core transcription does not use ChatGPT, a backend, or a hosted speech service. The architecture can be adapted to other smart-glasses brands and models when Android exposes a compatible Bluetooth communication-audio route.
+
+### Highlights
+
+- Brazilian Portuguese voice commands and transcription;
+- on-device wake phrase detection with Vosk;
+- local batch transcription with multilingual Whisper `small-q5_1`;
+- private local note storage, selection, deletion, and Android sharing;
+- Bluetooth acknowledgement tones and background foreground-service operation;
+- Android/Kotlin/Jetpack Compose implementation for ARM64 devices.
+
+For setup and build details, see the Portuguese documentation below. Issues and pull requests in English or Portuguese are welcome.
+
+## Português
+
 Aplicativo Android para criar anotações privadas por voz usando o microfone de óculos inteligentes. Esta implementação foi desenvolvida e validada com Ray-Ban Meta, recebendo o áudio Bluetooth dos óculos, detectando os comandos e transcrevendo a anotação localmente, sem backend ou serviço externo de IA.
 
 A arquitetura pode ser adaptada para outras marcas e modelos que disponibilizem o microfone ao Android por uma rota de comunicação Bluetooth compatível. Essa compatibilidade não é automática: o roteamento de áudio, as permissões e o comportamento em segundo plano precisam ser validados em cada dispositivo.
@@ -64,3 +83,5 @@ Os caches e artefatos gerados ficam em `~/.gradle`, fora do OneDrive. O APK de d
 - A primeira versão é compilada apenas para aparelhos Android ARM64.
 
 As licenças e origens dos componentes estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+O código original deste aplicativo é disponibilizado sob a [licença MIT](LICENSE). Componentes de terceiros permanecem sujeitos às respectivas licenças.

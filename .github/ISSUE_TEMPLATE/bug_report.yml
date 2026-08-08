@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible problem
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Describe the problem and the expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Phone, Android version, and glasses model
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Audio source physically confirmed
+      options: [Glasses microphone, Phone microphone, Not confirmed]
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Relevant logs
+      description: Remove note content, tokens, paths, and personal information before posting.
