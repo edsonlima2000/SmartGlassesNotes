@@ -22,6 +22,8 @@ import com.edson.metaglassesnotes.MainActivity
 import com.edson.metaglassesnotes.R
 import com.edson.metaglassesnotes.notes.LocalNoteRepository
 import com.edson.metaglassesnotes.speech.OfflineModelInstaller
+import com.edson.metaglassesnotes.speech.SpeechLanguage
+import com.edson.metaglassesnotes.speech.SpeechLanguagePreferences
 import com.edson.metaglassesnotes.speech.WhisperModelManager
 import com.whispercpp.whisper.WhisperContext
 import java.io.File
@@ -51,25 +53,6 @@ class GlassesAudioService : Service() {
     private const val MAX_PROBE_MS = 60_000L
     private const val NOTE_SILENCE_MS = 4_000L
     private const val WHISPER_IDLE_TIMEOUT_MS = 5 * 60_000L
-    private val WAKE_PHRASES =
-        listOf(
-            "nova anotacao",
-            "nova notacao",
-            "nova nota",
-            "ova anotacao",
-            "ova notacao",
-            "ova nota",
-            "anote para mim",
-            "criar anotacao",
-            "fazer anotacao",
-        )
-    private val NOTE_END_PHRASES =
-        listOf("fim da anotacao", "fim da nota", "encerrar anotacao")
-    private const val COMMAND_GRAMMAR =
-        "[\"nova anotação\", \"nova anotacao\", \"nova notação\", \"nova nota\", " +
-            "\"ova anotação\", \"ova anotacao\", \"ova notação\", \"ova nota\", " +
-            "\"anote para mim\", \"criar anotação\", \"fazer anotação\", " +
-            "\"encerrar anotações\", \"encerrar anotacoes\", \"[unk]\"]"
   }
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -154,6 +137,7 @@ class GlassesAudioService : Service() {
       return
     }
 
+    val language = SpeechLanguagePreferences.get(this)
     val whisperModel =
         if (mode == AudioMode.HANDS_FREE) {
           try {
@@ -194,7 +178,8 @@ class GlassesAudioService : Service() {
       recorder.startRecording()
       when (mode) {
         AudioMode.PROBE -> captureProbe(recorder, minimum, routeName)
-        AudioMode.HANDS_FREE -> captureHandsFree(recorder, minimum, routeName, whisperModel!!)
+        AudioMode.HANDS_FREE ->
+            captureHandsFree(recorder, minimum, routeName, whisperModel!!, language)
         AudioMode.IDLE -> Unit
       }
     } catch (error: Exception) {
@@ -247,13 +232,19 @@ class GlassesAudioService : Service() {
       minimum: Int,
       routeName: String,
       whisperModel: File,
+      language: SpeechLanguage,
   ) {
-    val modelDirectory = OfflineModelInstaller.install(this)
+    val modelDirectory =
+        OfflineModelInstaller.install(this, language) { progress ->
+          val message = "Preparando Vosk (${language.displayName}): $progress%"
+          AudioCaptureController.update { it.copy(message = message) }
+          updateNotification(message)
+        }
     var whisper: WhisperContext? = null
     var lastWhisperUseAt = 0L
     try {
       Model(modelDirectory.absolutePath).use { model ->
-        Recognizer(model, SAMPLE_RATE.toFloat(), COMMAND_GRAMMAR).use { commandRecognizer ->
+        Recognizer(model, SAMPLE_RATE.toFloat(), language.commandGrammar).use { commandRecognizer ->
           Recognizer(model, SAMPLE_RATE.toFloat()).use { noteRecognizer ->
         val samples = ShortArray(minimum / 2)
         var waitingForWake = true
@@ -261,7 +252,7 @@ class GlassesAudioService : Service() {
         var noteAudio = ShortAudioBuffer()
         var latestText = ""
         var lastWakeDiagnostic = ""
-        setWaitingState(routeName)
+        setWaitingState(routeName, language)
 
         while (audioJob != null) {
           val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
@@ -286,11 +277,11 @@ class GlassesAudioService : Service() {
               lastWakeDiagnostic = recognized
             }
             when {
-              normalized.contains("encerrar anotacoes") -> {
+              matchesPhrase(normalized, language.stopServicePhrases) -> {
                 AudioCaptureController.update { it.copy(message = "Encerrando modo de anotações") }
                 break
               }
-              WAKE_PHRASES.any(normalized::contains) -> {
+              matchesPhrase(normalized, language.wakePhrases) -> {
                 waitingForWake = false
                 latestText = ""
                 lastWakeDiagnostic = ""
@@ -300,7 +291,7 @@ class GlassesAudioService : Service() {
                 noteRecognizer.reset()
                 playBluetoothTone(success = true)
                 AudioCaptureController.update {
-                  it.copy(message = "Fale a anotação", partialText = "")
+                  it.copy(message = language.speakMessage, partialText = "")
                 }
                 updateNotification("Ouvindo a nova anotação")
               }
@@ -313,7 +304,7 @@ class GlassesAudioService : Service() {
           } else {
             noteAudio.append(samples, count)
             AudioCaptureController.update { it.copy(partialText = latestText) }
-            val endPhraseDetected = NOTE_END_PHRASES.any(normalize(latestText)::endsWith)
+            val endPhraseDetected = endsWithPhrase(latestText, language.endPhrases)
             val shouldFinish =
                 noteDetector.process(samples.copyOf(count), count * 1_000L / SAMPLE_RATE)
             if (endPhraseDetected || shouldFinish) {
@@ -328,15 +319,20 @@ class GlassesAudioService : Service() {
                       }
               val finalText =
                   removeNoteEndPhrase(
-                      activeWhisper.transcribeData(noteAudio.toFloatArray(), false)
+                      activeWhisper.transcribeData(
+                          noteAudio.toFloatArray(),
+                          language.whisperCode,
+                          false,
+                      ),
+                      language,
                   )
               lastWhisperUseAt = SystemClock.elapsedRealtime()
-              handleNote(finalText)
+              handleNote(finalText, language)
               noteRecognizer.reset()
               commandRecognizer.reset()
               latestText = ""
               waitingForWake = true
-              setWaitingState(routeName)
+              setWaitingState(routeName, language)
             }
           }
         }
@@ -348,14 +344,14 @@ class GlassesAudioService : Service() {
     }
   }
 
-  private fun handleNote(text: String) {
+  private fun handleNote(text: String, language: SpeechLanguage) {
     val normalized = normalize(text)
     if (text.isBlank()) {
       playBluetoothTone(success = false)
       AudioCaptureController.update { it.copy(message = "Não entendi a anotação", partialText = "") }
       return
     }
-    if (normalized == "cancelar" || normalized.endsWith(" cancelar")) {
+    if (endsWithPhrase(normalized, language.cancelPhrases)) {
       playBluetoothTone(success = false)
       AudioCaptureController.update { it.copy(message = "Anotação cancelada", partialText = "") }
       return
@@ -371,15 +367,16 @@ class GlassesAudioService : Service() {
     }
   }
 
-  private fun removeNoteEndPhrase(text: String): String {
+  private fun removeNoteEndPhrase(text: String, language: SpeechLanguage): String {
     val normalized = normalize(text)
-    val ending = NOTE_END_PHRASES.firstOrNull(normalized::endsWith) ?: return text.trim()
+    val ending = language.endPhrases.map(::normalize).firstOrNull(normalized::endsWith)
+        ?: return text.trim()
     val wordsToRemove = ending.split(' ').size
     return text.trim().split(Regex("\\s+")).dropLast(wordsToRemove).joinToString(" ").trim()
   }
 
-  private fun setWaitingState(routeName: String) {
-    val message = "Aguardando “Nova anotação”"
+  private fun setWaitingState(routeName: String, language: SpeechLanguage) {
+    val message = language.waitingMessage
     AudioCaptureController.update {
       it.copy(routeName = routeName, message = message, partialText = "")
     }
@@ -393,10 +390,18 @@ class GlassesAudioService : Service() {
           }
           .getOrDefault("")
 
+  private fun matchesPhrase(normalizedText: String, phrases: List<String>): Boolean =
+      phrases.map(::normalize).any(normalizedText::contains)
+
+  private fun endsWithPhrase(text: String, phrases: List<String>): Boolean {
+    val normalizedText = normalize(text)
+    return phrases.map(::normalize).any(normalizedText::endsWith)
+  }
+
   private fun normalize(text: String): String =
-      Normalizer.normalize(text.lowercase(Locale("pt", "BR")), Normalizer.Form.NFD)
+      Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
           .replace("\\p{Mn}+".toRegex(), "")
-          .replace("[^a-z0-9 ]".toRegex(), " ")
+          .replace("[^\\p{L}\\p{N} ]".toRegex(), " ")
           .replace("\\s+".toRegex(), " ")
           .trim()
 
