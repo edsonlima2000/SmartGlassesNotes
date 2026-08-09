@@ -43,6 +43,8 @@ import com.edson.metaglassesnotes.audio.AudioMode
 import com.edson.metaglassesnotes.audio.GlassesAudioService
 import com.edson.metaglassesnotes.notes.LocalNote
 import com.edson.metaglassesnotes.notes.LocalNoteRepository
+import com.edson.metaglassesnotes.speech.SpeechLanguage
+import com.edson.metaglassesnotes.speech.SpeechLanguagePreferences
 import java.text.DateFormat
 import java.util.Date
 
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     AudioCaptureController.update { it.copy(notes = LocalNoteRepository(this).list()) }
+    var selectedLanguage by mutableStateOf(SpeechLanguagePreferences.get(this))
     setContent {
       MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -72,6 +75,11 @@ class MainActivity : ComponentActivity() {
               play = ::playLastRecording,
               deleteNotes = ::deleteNotes,
               shareNotes = ::shareNotes,
+              selectedLanguage = selectedLanguage,
+              selectLanguage = { language ->
+                SpeechLanguagePreferences.set(this, language)
+                selectedLanguage = language
+              },
           )
         }
       }
@@ -144,6 +152,8 @@ private fun NotesScreen(
     play: () -> Unit,
     deleteNotes: (List<LocalNote>) -> Unit,
     shareNotes: (List<LocalNote>) -> Unit,
+    selectedLanguage: SpeechLanguage,
+    selectLanguage: (SpeechLanguage) -> Unit,
 ) {
   val state by AudioCaptureController.state.collectAsStateWithLifecycle()
   var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -185,6 +195,27 @@ private fun NotesScreen(
     }
     item {
       Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Idioma da fala", style = MaterialTheme.typography.titleMedium)
+          Text(
+              "O idioma selecionado define o modelo do gatilho e da transcrição.",
+              style = MaterialTheme.typography.bodySmall,
+          )
+          SpeechLanguage.entries.forEach { language ->
+            OutlinedButton(
+                onClick = { selectLanguage(language) },
+                enabled = state.mode == AudioMode.IDLE,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+              val marker = if (language == selectedLanguage) "✓ " else ""
+              Text("$marker${language.displayName}")
+            }
+          }
+        }
+      }
+    }
+    item {
+      Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Entrada: ${state.routeName}", style = MaterialTheme.typography.labelLarge)
           Text(state.message)
@@ -208,7 +239,7 @@ private fun NotesScreen(
     }
     item {
       Text(
-          "Com o modo ativo, diga “Nova anotação”, aguarde o sinal e fale. O áudio é processado localmente e descartado.",
+          "Com o modo ativo, diga “${selectedLanguage.primaryWakePhrase}”, aguarde o sinal e fale. O áudio é processado localmente e descartado.",
           style = MaterialTheme.typography.bodySmall,
       )
     }

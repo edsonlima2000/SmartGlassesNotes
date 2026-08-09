@@ -2,7 +2,7 @@
 
 ## Vosk
 
-The application uses `com.alphacephei:vosk-android` and the `vosk-model-small-pt-0.3` Portuguese speech-recognition model. Both are distributed by Alpha Cephei under the Apache License 2.0.
+The application uses `com.alphacephei:vosk-android` and the official `vosk-model-small-pt-0.3`, `vosk-model-small-en-us-0.15`, and `vosk-model-small-es-0.42` speech-recognition models. They are distributed by Alpha Cephei under the Apache License 2.0. Portuguese is bundled; English and Spanish are downloaded on first selection and stored privately on the device.
 
 - Runtime: https://github.com/alphacep/vosk-api
 - Model: https://alphacephei.com/vosk/models
