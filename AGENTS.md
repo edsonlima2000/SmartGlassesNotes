@@ -33,6 +33,16 @@ The parent `../AGENTS.md` applies.
 
 Run `assembleDebug`, `test`, and `lint`. Physical validation must distinguish the glasses microphone from the phone microphone by placing or covering the phone away from the speaker, and must include a background/screen-off test.
 
+## Public repository and releases
+
+- The canonical public repository is `https://github.com/edsonlima2000/SmartGlassesNotes`.
+- Keep the README useful to an international community with an English overview and Portuguese operating/build documentation. Accept issues and contributions in either language.
+- Keep repository Topics focused on smart glasses, Ray-Ban Meta, Android/Kotlin, offline voice notes, Bluetooth audio, Vosk, and Whisper.cpp; update them when the product scope materially changes.
+- Original application code is MIT-licensed. Preserve `LICENSE`, `THIRD_PARTY_NOTICES.md`, and every vendored component's own license; do not imply that third-party code or models are relicensed by the application license.
+- Maintain `CONTRIBUTING.md`, structured bug/feature issue forms, and `artwork/social-preview.jpg` alongside behavior that changes their guidance.
+- Public releases are source-only until a production signing and distribution strategy is explicitly adopted. Do not attach debug-signed APKs as production releases.
+- Use semantic release tags beginning with the experimental `v0.1.0` release and document physical-device validation and material privacy/model changes in release notes.
+
 ## Maintaining these instructions
 
 Update this file in the same change whenever a durable architectural, privacy, model, storage, build, or release decision changes. Do not rely on conversation history.
